@@ -9,11 +9,12 @@ about the Telegram user who sent the request
 
 ## Requirements
 
-| Laravel | micromagicman/laravel-telegram-webapp |
-|---------|---------------------------------------|
-| 10.x    | 1.x.x                                 |
-| 11.x    | 2.x.x                                 |
-| 12.x    | 3.x.x                                 |
+| Laravel    | micromagicman/laravel-telegram-webapp |
+|------------|---------------------------------------|
+| 10.x       | 1.x.x                                 |
+| 11.x       | 2.x.x                                 |
+| 12.x       | 3.x.x                                 |
+| 12.x, 13.x | 4.x.x                                 |
 
 ## Install
 
