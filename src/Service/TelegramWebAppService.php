@@ -70,7 +70,7 @@ class TelegramWebAppService
         if (! webAppConfig('enabled')) {
             return true;
         }
-        $queryParams = $request->query();
+        $queryParams = $this->resolveRequestQuery($request);
         if (! $this->telegramInitDataValid($queryParams)) {
             return false;
         }
@@ -79,10 +79,12 @@ class TelegramWebAppService
             return $this->verifySignature($queryParams);
         }
 
-        $requestHash = $queryParams[self::HASH_QUERY_PARAMETER_KEY];
-        $hashFromQueryString = $this->createHashFromQueryString($queryParams);
+        $requestHash = $queryParams[self::HASH_QUERY_PARAMETER_KEY] ?? null;
+        if (! is_string($requestHash)) {
+            return false;
+        }
 
-        return $requestHash === $hashFromQueryString;
+        return hash_equals($this->createHashFromQueryString($queryParams), $requestHash);
     }
 
     /**
@@ -242,12 +244,21 @@ class TelegramWebAppService
     }
 
     /**
-     * Checking that {@link https://core.telegram.org/bots/webapps#webappinitdata Telegram initData} is valid
+     * Checking that {@link https://core.telegram.org/bots/webapps#webappinitdata Telegram initData} is valid.
+     * Genuine initData always carries user and auth_date, and every value in it is a string, so a request that
+     * drops one of them or passes an array (?user[]=x) is rejected here instead of failing later with an error.
      */
     private function telegramInitDataValid(array $telegramInitData): bool
     {
+        foreach ($telegramInitData as $value) {
+            if (! is_string($value)) {
+                return false;
+            }
+        }
+
         return array_key_exists(self::USER_QUERY_PARAMETER_KEY, $telegramInitData)
-            && ! $this->authDateExpired($telegramInitData[self::AUTH_DATE_QUERY_PARAMETER_KEY]);
+            && array_key_exists(self::AUTH_DATE_QUERY_PARAMETER_KEY, $telegramInitData)
+            && ! $this->authDateExpired((int) $telegramInitData[self::AUTH_DATE_QUERY_PARAMETER_KEY]);
     }
 
     /**
