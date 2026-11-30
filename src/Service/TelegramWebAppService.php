@@ -140,9 +140,24 @@ class TelegramWebAppService
         throw new BadMethodCallException("Method $method does not exists in Telegram bot api");
     }
 
-    private function resolveRequestQuery(?Request $request): array
+    /**
+     * The initData fields of the request: from the configured header (the raw Telegram.WebApp.initData
+     * string) when it is sent, otherwise from the query string. The header keeps the signed data out of
+     * the URLs that web servers and proxies log.
+     */
+    public function resolveRequestQuery(?Request $request = null): array
     {
-        return ! $request ? \Illuminate\Support\Facades\Request::query() : $request->query();
+        $request ??= \Illuminate\Support\Facades\Request::instance();
+        $header = webAppConfig('initDataHeader');
+        $initData = is_string($header) && $header !== '' ? $request->header($header) : null;
+
+        if (is_string($initData) && $initData !== '') {
+            parse_str($initData, $fields);
+
+            return $fields;
+        }
+
+        return $request->query();
     }
 
     private function decodeJsonParameter(?string $json): ?array

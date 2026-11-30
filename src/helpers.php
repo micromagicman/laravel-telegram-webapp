@@ -67,10 +67,12 @@ if (! function_exists('telegramToken')) {
 if (! function_exists('webAppQueryId')) {
 
     /**
-     * Get Web App query_id from request's query parameters
+     * Get Web App query_id from the request's initData (the configured header or the query string)
      */
     function webAppQueryId(): ?string
     {
-        return request()->query('query_id');
+        $queryId = telegramWebApp()->resolveRequestQuery()['query_id'] ?? null;
+
+        return is_string($queryId) ? $queryId : null;
     }
 }

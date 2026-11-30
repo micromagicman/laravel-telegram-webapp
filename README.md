@@ -54,8 +54,24 @@ All package configuration available in `config/telegram-webapp.php` file after `
 | `error.status`            | HTTP status code when Telegram MiniApp data validation fails                                                                                                                                                                                                                                                                                                        | -                                         | 403 (Forbidden)                               |
 | `error.message`           | Error message returned when Telegram MiniApp data validation fails                                                                                                                                                                                                                                                                                                  | -                                         | 403 (Forbidden)                               |
 | `authDateLifetimeSeconds` | The lifetime of the Telegram initData auth_date parameter in seconds. The request to the server must be made within this interval, otherwise the data transmitted from Telegram will be considered invalid. The values of the parameter <= 0 imply that there is no verification of the lifetime of data from telegram and the auth_date parameter is not validated | -                                         | 0                                             |
+| `initDataHeader`          | Header with the raw `Telegram.WebApp.initData` string. When the request has it, initData is read from it instead of the query string; an empty value reads the query string only                                                                                                                                                                          | `TELEGRAM_WEBAPP_INIT_DATA_HEADER`        | `X-Telegram-Init-Data`                        |
 
 Example in code:
+
+## Sending initData
+
+Send `Telegram.WebApp.initData` as it is in the `X-Telegram-Init-Data` header:
+
+```js
+fetch('/api/telegram-webapp', {
+    method: 'POST',
+    headers: { 'X-Telegram-Init-Data': window.Telegram.WebApp.initData },
+});
+```
+
+The query string (`/api/telegram-webapp?<initData>`) still works, but web servers and proxies log URLs,
+and initData is a signed credential that stays valid for `authDateLifetimeSeconds`. The middleware does
+not log initData when it declines a request.
 
 ## View
 

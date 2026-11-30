@@ -18,10 +18,8 @@ readonly class WebAppDataValidationMiddleware
     public function handle(Request $request, Closure $next)
     {
         if (! $this->webAppService->verifyInitData($request)) {
-            Log::error(
-                'Telegram WebApp User is invalid!',
-                [$request->query()]
-            );
+            // The initData itself is not logged: it is a signed credential.
+            Log::error('Telegram WebApp User is invalid!');
             $this->webAppService->abortWithError();
         }
 
