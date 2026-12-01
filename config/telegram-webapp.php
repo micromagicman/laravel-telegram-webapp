@@ -35,6 +35,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Header with the raw Telegram.WebApp.initData string
+    |--------------------------------------------------------------------------
+    | When the request has this header, initData is read from it instead of the
+    | query string. Prefer it: servers and proxies log URLs, and initData is a
+    | signed credential that stays valid for authDateLifetimeSeconds. An empty
+    | value reads the query string only.
+    |--------------------------------------------------------------------------
+    */
+    'initDataHeader' => env('TELEGRAM_WEBAPP_INIT_DATA_HEADER', 'X-Telegram-Init-Data'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Third-party signature validation (Ed25519)
     |--------------------------------------------------------------------------
     | Telegram also signs initData with its own Ed25519 key, so the data can be

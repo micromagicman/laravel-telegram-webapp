@@ -7,6 +7,7 @@ use DOMDocument;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Micromagicman\TelegramWebApp\Dto\TelegramUser;
 use Micromagicman\TelegramWebApp\Facade\TelegramFacade;
 use Micromagicman\TelegramWebApp\Service\TelegramWebAppService;
@@ -17,6 +18,7 @@ use Micromagicman\TelegramWebApp\Util\Time;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\Exception;
 use Psr\Container\ContainerExceptionInterface;
@@ -141,12 +143,115 @@ class TelegramWebAppServiceProviderTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('malformedInitDataProvider')]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_request_declined_with_malformed_telegram_data(string $queryString)
+    {
+        $response = $this->post("/api/telegram-webapp?$queryString");
+        $this->assertEquals(config('telegram-webapp.error.status'), $response->getStatusCode());
+    }
+
+    public static function malformedInitDataProvider(): array
+    {
+        $user = '{"id":111111111,"first_name":"Evgen"}';
+        $hash = 'dfe88aa8ef09d25f3de5a4c88dae3058ba480f3fece4dcfda376111617df11da';
+
+        return [
+            'missing hash' => ["user=$user&auth_date=1698814911"],
+            'missing auth_date' => ["user=$user&hash=$hash"],
+            'non-numeric auth_date' => ["user=$user&auth_date=yesterday&hash=$hash"],
+            'user as array' => ["user[]=x&auth_date=1698814911&hash=$hash"],
+            'hash as array' => ["user=$user&auth_date=1698814911&hash[]=$hash"],
+            'other field as array' => ["query_id[]=x&user=$user&auth_date=1698814911&hash=$hash"],
+        ];
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_verify_init_data_falls_back_to_current_request()
+    {
+        $this->post('/api/telegram-webapp?query_id=AAE0m7oLAAAAADSbugtKyT4p&user={"id":111111111,"first_name":"Evgen","last_name":"Evgen","username":"micromagicman","language_code":"xx","is_premium":true,"allows_write_to_pm":true}&auth_date=1698814911&hash=dfe88aa8ef09d25f3de5a4c88dae3058ba480f3fece4dcfda376111617df11da');
+
+        $this->assertTrue(TelegramFacade::verifyInitData());
+    }
+
+    #[Test]
     #[DefineEnvironment('useTestTelegramBotToken')]
     public function test_telegram_user_is_injected_into_controller()
     {
         $response = $this->post('/api/telegram-webapp/user?query_id=AAE0m7oLAAAAADSbugtKyT4p&user={"id":111111111,"first_name":"Evgen","last_name":"Evgen","username":"micromagicman","language_code":"xx","is_premium":true,"allows_write_to_pm":true}&auth_date=1698814911&hash=dfe88aa8ef09d25f3de5a4c88dae3058ba480f3fece4dcfda376111617df11da');
         $this->assertEquals(200, $response->getStatusCode());
         $this->assertEquals(['id' => 111111111, 'first_name' => 'Evgen'], $response->json());
+    }
+
+    private const VALID_INIT_DATA = 'query_id=AAE0m7oLAAAAADSbugtKyT4p&user={"id":111111111,"first_name":"Evgen","last_name":"Evgen","username":"micromagicman","language_code":"xx","is_premium":true,"allows_write_to_pm":true}&auth_date=1698814911&hash=dfe88aa8ef09d25f3de5a4c88dae3058ba480f3fece4dcfda376111617df11da';
+
+    protected function useNoInitDataHeader(Application $app): void
+    {
+        $app['config']->set('telegram-webapp.initDataHeader', '');
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_request_passed_with_init_data_in_header()
+    {
+        $response = $this->post('/api/telegram-webapp', [], ['X-Telegram-Init-Data' => self::VALID_INIT_DATA]);
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertTrue(TelegramFacade::verifyInitData());
+        $this->assertSame('AAE0m7oLAAAAADSbugtKyT4p', webAppQueryId());
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_url_encoded_init_data_in_header_is_accepted()
+    {
+        parse_str(self::VALID_INIT_DATA, $fields);
+
+        $response = $this->post('/api/telegram-webapp', [], ['X-Telegram-Init-Data' => http_build_query($fields)]);
+        $this->assertEquals(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_header_is_preferred_over_query()
+    {
+        $response = $this->post('/api/telegram-webapp?query_id=x&user=NOT_JSON&auth_date=1698814911&hash=0000', [], ['X-Telegram-Init-Data' => self::VALID_INIT_DATA]);
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $response = $this->post('/api/telegram-webapp?'.self::VALID_INIT_DATA, [], ['X-Telegram-Init-Data' => 'user=NOT_JSON&auth_date=1698814911&hash=0000']);
+        $this->assertEquals(config('telegram-webapp.error.status'), $response->getStatusCode());
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_telegram_user_is_injected_from_header()
+    {
+        $response = $this->post('/api/telegram-webapp/user', [], ['X-Telegram-Init-Data' => self::VALID_INIT_DATA]);
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertEquals(['id' => 111111111, 'first_name' => 'Evgen'], $response->json());
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    #[DefineEnvironment('useNoInitDataHeader')]
+    public function test_empty_header_name_reads_the_query_only()
+    {
+        $response = $this->post('/api/telegram-webapp', [], ['X-Telegram-Init-Data' => self::VALID_INIT_DATA]);
+        $this->assertEquals(config('telegram-webapp.error.status'), $response->getStatusCode());
+
+        $response = $this->post('/api/telegram-webapp?'.self::VALID_INIT_DATA);
+        $this->assertEquals(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[DefineEnvironment('useTestTelegramBotToken')]
+    public function test_declined_init_data_is_not_logged()
+    {
+        Log::spy();
+
+        $this->post('/api/telegram-webapp', [], ['X-Telegram-Init-Data' => 'user=NOT_JSON&auth_date=1698814911&hash=secret-hash']);
+
+        Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context = []): bool => $message === 'Telegram WebApp User is invalid!' && $context === []);
     }
 
     #[Test]
@@ -289,6 +394,22 @@ class TelegramWebAppServiceProviderTest extends TestCase
             'chat_type' => 'private',
             'auth_date' => '1733584787',
             'signature' => 'tampered-signature-value',
+        ]);
+
+        $this->assertFalse($service->verifyInitData($request));
+    }
+
+    #[Test]
+    #[DefineEnvironment('useSignatureValidation')]
+    public function test_signature_validation_fails_for_array_field()
+    {
+        $service = new TelegramWebAppService(new StubBotApi, new Crypto, new Time);
+        $request = Request::create('/path', 'GET', [
+            'user' => $this->signatureUserJson(),
+            'chat_instance' => '8134722200314281151',
+            'chat_type' => ['private'],
+            'auth_date' => '1733584787',
+            'signature' => 'zL-ucjNyREiHDE8aihFwpfR9aggP2xiAo3NSpfe-p7IbCisNlDKlo7Kb6G4D0Ao2mBrSgEk4maLSdv6MLIlADQ',
         ]);
 
         $this->assertFalse($service->verifyInitData($request));
